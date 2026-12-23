@@ -6,12 +6,10 @@ from unstructured.partition.auto import partition
 from unstructured.partition.pdf import partition_pdf
 import chromadb
 from langchain_openai import ChatOpenAI
-from langchain_core.documents import Document
-from langchain.prompts import PromptTemplate
-from langchain.chains.question_answering import load_qa_chain
+from langchain_core.prompts import PromptTemplate
+from langchain_core.output_parsers import StrOutputParser
 from datetime import datetime, timedelta
 import pandas as pd
-from datetime import datetime, timedelta
 
 # Suppress warnings
 warnings.filterwarnings('ignore')
@@ -61,7 +59,7 @@ class SyllabusProcessor:
         self.openai_api_key = self.load_openai_api_key(openai_api_key_file_path)
         self.clear_database()  # Clear the database immediately upon initialization
         if self.openai_api_key is not None:
-            self.llm = ChatOpenAI(openai_api_key=self.openai_api_key, temperature=0, model_name="gpt-3.5-turbo-1106")
+            self.llm = ChatOpenAI(api_key=self.openai_api_key, temperature=0, model="gpt-3.5-turbo-1106")
         else:
             raise ValueError("OpenAI API Key could not be loaded.")
 
@@ -136,7 +134,7 @@ class SyllabusProcessor:
         for element in elements:
             parent_id = element.metadata.parent_id
             chapter = "Syllabus_Detail" if parent_id else ""
-            collection.add(documents=element.text, ids=element.id, metadatas=[{"chapter": chapter}])
+            collection.add(documents=[element.text], ids=[str(element.id)], metadatas=[{"chapter": chapter}])
 
         print(f"Processed and added documents from {filepath} to collection {collection_name}")
         return collection_name
@@ -216,9 +214,8 @@ class SyllabusProcessor:
         """
         )
 
-        chain = load_qa_chain(self.llm, chain_type="stuff", prompt=prompt, document_variable_name="context")
-        response = chain.invoke(input={"input_documents": [Document(page_content=context)], "query": query_prompt})
-        return response['output_text']
+        chain = prompt | self.llm | StrOutputParser()
+        return chain.invoke({"context": context, "query": query_prompt})
 
 if __name__ == "__main__":
     utils = Utils()
