@@ -1,5 +1,7 @@
 from flask import Flask, request, render_template, redirect, url_for
+from werkzeug.utils import secure_filename
 import os,shutil
+import sys
 import subprocess
 import pandas as pd
 from io import StringIO
@@ -39,7 +41,7 @@ def run_script(filepaths):
     db_path = os.getcwd()
     script_path = os.path.join(db_path, 'OpenAI_Template.py')
     # Prepare the command with multiple file paths
-    command = ['python', script_path] + filepaths
+    command = [sys.executable, script_path] + filepaths
     result = subprocess.run(command, capture_output=True, text=True)
     print("###########result.stdout#############")
     print(result.stdout)
@@ -86,10 +88,15 @@ def generate():
         clear_directory(app.config['UPLOAD_FOLDER'])
 
         filepaths = []  # Store file paths
+        upload_root = os.path.abspath(app.config['UPLOAD_FOLDER'])
         for file in files:
             if file and allowed_file(file.filename):
-                filename = file.filename
-                filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+                filename = secure_filename(file.filename)
+                if not filename:
+                    continue
+                filepath = os.path.abspath(os.path.join(upload_root, filename))
+                if os.path.commonpath([upload_root, filepath]) != upload_root:
+                    continue
                 print(f"Saving file to {filepath}")
                 file.save(filepath)
                 filepaths.append(filepath)
@@ -116,4 +123,5 @@ def output():
         return render_template('output_display.html', html_table=html_table)
 
 if __name__ == '__main__':
-   app.run(debug=True, port=3000)
+    debug_mode = os.environ.get("FLASK_DEBUG", "").lower() in ("1", "true")
+    app.run(debug=debug_mode, port=3000)
